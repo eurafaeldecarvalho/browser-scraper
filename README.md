@@ -8,6 +8,8 @@
 [![node](https://img.shields.io/node/v/@eurafaeldecarvalho/browser-scraper.svg)](https://nodejs.org)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](./LICENSE)
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-eurafaeldecarvalho-browser-scraper-2a28b9f8/badge.svg)](https://www.tensorblock.co/mcp/servers/github-eurafaeldecarvalho-browser-scraper-2a28b9f8)
+
 **CreepJS: 0% headless, 0% stealth · `bot.sannysoft.com`: 0 failures · no `Runtime.enable` leak** ([what that means, and where it stops](#passes-the-bot-detectors-people-actually-use))
 
 <img src="https://raw.githubusercontent.com/eurafaeldecarvalho/browser-scraper/main/docs/demo.gif" alt="Plain headless Chrome stuck on a Cloudflare Turnstile test page while browser-scraper solves it; the 4 lines of code; bot.sannysoft.com all green; adding the MCP server to Claude Code" width="960">
