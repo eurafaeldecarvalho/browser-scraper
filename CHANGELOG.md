@@ -4,6 +4,12 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.9.2] — 2026-12-22
+
+### Fixed
+- `navigate` / `new_tab` (MCP) and `tab.goto()` to a URL that only changes the `#hash` of the open page (Gmail `#inbox`, `#spam`, `#search/…`) return right away instead of failing with "Timeout waiting for navigation: domcontentloaded": Chrome loads no new document there, so the awaited event never came. If the page was still loading, its own event is still waited for.
+- `tab.goto()` that fails (DNS error, refused connection…) no longer leaves its navigation timer and listener behind until the timeout.
+
 ## [0.9.1] — 2026-11-15
 
 ### Fixed

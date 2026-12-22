@@ -699,16 +699,39 @@ export class Tab {
     const normalized_wait_until = this._normalize_wait_until(waitUntil);
     this._invalidate_execution_context();
 
-    const navigation = this.waitForNavigation({ waitUntil: normalized_wait_until, timeout });
-    void navigation.catch(() => undefined);
-    const result = await this._cdp.send("Page.navigate", { url });
+    // Aborting drops the pending waiter (lifecycle listener + timer) on every
+    // path that does not consume it: same-document, failed or rejected navigate.
+    const waiter = new AbortController();
+    try {
+      const navigation = this._wait_lifecycle(normalized_wait_until, timeout, waiter);
+      void navigation.catch(() => undefined);
+      const result = await this._cdp.send("Page.navigate", { url });
 
-    if (result.errorText) {
-      throw new Error(`Navigation failed: ${String(result.errorText)}`);
+      if (result.errorText) {
+        throw new Error(`Navigation failed: ${String(result.errorText)}`);
+      }
+
+      this._frame_id = String(result.frameId ?? this._frame_id ?? "");
+      // No loaderId = same-document navigation (only the #hash changed): no new
+      // document loads, so the lifecycle event never comes. Only a document that
+      // was still loading when the hash changed has one left to wait for.
+      if (!result.loaderId && (await this._same_document_ready(normalized_wait_until, timeout))) {
+        return;
+      }
+      await navigation;
+    } finally {
+      waiter.abort();
     }
+  }
 
-    this._frame_id = String(result.frameId ?? this._frame_id ?? "");
-    await navigation;
+  // Whether the current document already passed the `wait_until` milestone.
+  private async _same_document_ready(wait_until: WaitUntil, timeout: number): Promise<boolean> {
+    if (wait_until === "networkidle0" || wait_until === "networkidle2") {
+      await this.waitForNetworkIdle({ maxInflight: wait_until === "networkidle2" ? 2 : 0, timeout });
+      return true;
+    }
+    const state = await this.evaluate({ expression: "document.readyState" });
+    return state === "complete" || (state === "interactive" && wait_until === "domcontentloaded");
   }
 
   async waitForNavigation({
@@ -718,7 +741,13 @@ export class Tab {
     waitUntil?: WaitUntil;
     timeout?: number;
   } = {}): Promise<void> {
-    const normalized_wait_until = this._normalize_wait_until(waitUntil);
+    await this._wait_lifecycle(this._normalize_wait_until(waitUntil), timeout);
+  }
+
+  // `timer` is cancelled once navigation settles (a dangling 30s timer would
+  // otherwise keep the Node process alive after the work is done); a caller that
+  // no longer needs the event aborts it to drop the listener and the timer.
+  private async _wait_lifecycle(normalized_wait_until: WaitUntil, timeout: number, timer = new AbortController()): Promise<void> {
     const expected_event = WAIT_UNTIL_TO_PROTOCOL_EVENT[normalized_wait_until];
     const main_frame_id = this._frame_id ?? (await this._refresh_main_frame_id());
 
@@ -740,9 +769,6 @@ export class Tab {
       this._cdp.on("Page.lifecycleEvent", event_handler);
     }
 
-    // The timeout timer is cancelled once navigation settles; a dangling 30s
-    // timer would otherwise keep the Node process alive after the work is done.
-    const timer = new AbortController();
     try {
       await Promise.race([
         navigation_event,

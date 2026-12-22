@@ -342,6 +342,31 @@ describe("mcp agent tools over stdio (e2e)", { skip: chrome ? false : "Chrome no
     assert.match(out.text, /2\. close_browser: ok/);
   });
 
+  test("navigate that only changes the #hash returns at once, and so do go_back / go_forward between hashes", async () => {
+    const { tool } = client;
+    const url = `${server.origin}/tools`;
+    const fast = async (name: string, args: Record<string, unknown>, expected: string): Promise<void> => {
+      const started = Date.now();
+      const out = await tool(name, args);
+      const elapsed = Date.now() - started;
+      assert.equal(out.isError, false, `${name} ${JSON.stringify(args)}: ${out.text}`);
+      assert.equal(json((await tool("evaluate", { expression: "location.href" })).text), expected);
+      assert.ok(elapsed < 10_000, `${name} ${JSON.stringify(args)} took ${elapsed} ms`);
+    };
+    await tool("navigate", { url });
+    await tool("evaluate", { expression: "document.title = 'same-document'" });
+    await fast("navigate", { url: `${url}#inbox` }, `${url}#inbox`);
+    await fast("navigate", { url: `${url}#spam`, waitUntil: "domcontentloaded" }, `${url}#spam`);
+    await fast("navigate", { url: `${url}#search/x`, waitUntil: "networkidle2" }, `${url}#search/x`);
+    await fast("go_back", {}, `${url}#spam`);
+    await fast("go_back", {}, `${url}#inbox`);
+    await fast("go_forward", {}, `${url}#spam`);
+    assert.equal(json((await tool("evaluate", { expression: "document.title" })).text), "same-document");
+    // A new document is still waited for.
+    await fast("navigate", { url: `${server.origin}/article#x` }, `${server.origin}/article#x`);
+    assert.notEqual(json((await tool("evaluate", { expression: "document.title" })).text), "same-document");
+  });
+
   test("solve_captcha: checkbox click, and image challenge returned for vision", async () => {
     const { tool } = client;
     await tool("navigate", { url: `${server.origin}/captcha` });
